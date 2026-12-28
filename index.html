@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1877f2"><title>Facebook Migration Manager</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="mark">f</span><div><strong>Migration Manager</strong><small>Facebook archive • personal checklist</small></div></div><button id="backupBtn" class="secondary">Export backup</button></header>
+<main>
+<section class="intro"><div><p class="eyebrow">YOUR DATA, YOUR CONTROL</p><h1>Move your Facebook activity<br>with a clear checklist.</h1><p class="muted">Import your Facebook download, review each item, then open it on Facebook and record your progress. Everything stays in this browser.</p></div><label class="import-btn">Import Facebook ZIP<input id="zipInput" type="file" accept=".zip,application/zip" hidden></label></section>
+<section class="stats" id="stats"><div><b id="totalCount">0</b><span>Total items</span></div><div><b id="doneCount">0</b><span>Completed</span></div><div><b id="pendingCount">0</b><span>Pending</span></div><div><b id="reviewCount">0</b><span>Needs review</span></div></section>
+<section class="toolbar"><div class="search-wrap"><span>⌕</span><input id="search" placeholder="Search names, links or notes…"></div><select id="category"><option value="all">All categories</option><option value="pages">Liked Pages</option><option value="following">Following</option><option value="groups">Groups</option><option value="saved">Saved items</option></select><select id="statusFilter"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="needs_review">Needs review</option><option value="needs_url">Needs URL</option><option value="skipped">Skipped</option></select></section>
+<section class="content"><div class="list-head"><div><h2 id="listTitle">All items</h2><p class="muted" id="resultCount">No imported items yet</p></div><button id="csvBtn" class="secondary">Export CSV</button></div><div id="items" class="items"><div class="empty"><div class="empty-icon">⇧</div><h3>Start by importing your archive</h3><p>Choose the ZIP downloaded from Facebook. The archive is processed locally in your browser.</p></div></div></section>
+<section class="privacy"><span>🔒</span><div><strong>Private by design</strong><p>Your archive and checklist are stored locally in this browser using IndexedDB. They are not uploaded to this website or committed to GitHub. Export a backup before clearing browser data.</p></div></section>
+</main>
+<dialog id="editDialog"><form method="dialog" id="editForm"><div class="dialog-head"><div><p class="eyebrow">ITEM DETAILS</p><h2 id="editTitle">Edit item</h2></div><button class="icon-btn" value="cancel" aria-label="Close">×</button></div><label>Facebook URL<input id="editUrl" type="url" placeholder="https://www.facebook.com/..."></label><label>Status<select id="editStatus"><option value="pending">Pending</option><option value="done">Completed</option><option value="needs_review">Needs review</option><option value="needs_url">Needs URL</option><option value="skipped">Skipped</option></select></label><label>Notes<textarea id="editNotes" rows="3" placeholder="Add a note…"></textarea></label><div class="dialog-actions"><button value="cancel" class="secondary">Cancel</button><button id="saveEdit" value="default" class="primary">Save changes</button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<footer>Facebook Migration Manager · Runs entirely in your browser</footer>
+</body></html>
