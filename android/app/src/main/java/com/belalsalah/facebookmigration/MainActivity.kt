@@ -11,6 +11,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
@@ -30,10 +31,11 @@ class MainActivity : Activity() {
  }
  private fun button(label:String, action:()->Unit)=Button(this).apply { text=label; setOnClickListener { action() } }
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
-  super.onActivityResult(requestCode,resultCode,data); if(resultCode!=RESULT_OK || data?.data==null) return
+  super.onActivityResult(requestCode,resultCode,data)
+  if(resultCode!=RESULT_OK || data?.data==null) return
   val uri=data.data!!
   if(requestCode==10) importZip(uri)
-  if(requestCode==11) contentResolver.openOutputStream(uri)?.use { it.write(prefs.getString("queue","[]")!!.toByteArray()) }
+  if(requestCode==11) contentResolver.openOutputStream(uri)?.use { it.write(prefs.getString("queue","[]")!!.toByteArray(StandardCharsets.UTF_8)) }
  }
  private fun importZip(uri:Uri) {
   try {
@@ -44,8 +46,12 @@ class MainActivity : Activity() {
      val p=entry.name.lowercase()
      val category=when { "follow" in p -> "Following"; "page" in p -> "Pages"; "group" in p -> "Groups"; "saved" in p -> "Saved"; "reaction" in p || "like" in p -> "Reactions"; else -> null }
      if(!entry.isDirectory && p.endsWith(".json") && category!=null) {
-      val content=zip.readBytes().toString(Charsets.UTF_8)
-      if(content.length<8_000_000) parseJson(content,category,entry.name,items)
+      val bytes=zip.readBytes()
+      if(bytes.size<8_000_000) {
+       var raw=String(bytes,StandardCharsets.UTF_8)
+       if(raw.startsWith('\uFEFF')) raw=raw.drop(1)
+       parseJson(raw,category,entry.name,items)
+      }
      }
      zip.closeEntry(); entry=zip.nextEntry
     }
@@ -55,14 +61,27 @@ class MainActivity : Activity() {
   } catch(e:Exception) { Toast.makeText(this,"Import failed: "+e.message,Toast.LENGTH_LONG).show() }
  }
  private fun parseJson(raw:String,category:String,path:String,out:JSONArray) {
+  fun value(obj:JSONObject,keys:Array<String>):String? {
+   for(k in keys) {
+    val v=obj.opt(k)
+    if(v is String && v.isNotBlank() && v!="null") return v
+    if(v is JSONObject) {
+     val nested=v.optString("value")
+     if(nested.isNotBlank() && nested!="null") return nested
+    }
+   }
+   return null
+  }
   fun walk(v:Any?) {
    when(v) {
     is JSONObject -> {
-     val titleKeys=arrayOf("name","title","value","uri"); var title:String?=null
-     for(k in titleKeys) if(v.has(k) && v.optString(k).isNotBlank() && v.optString(k)!="null") { title=v.optString(k); break }
-     val urlKeys=arrayOf("href","url","link"); var url=""
-     for(k in urlKeys) if(v.optString(k).startsWith("http")) { url=v.optString(k); break }
-     if(title!=null || url.isNotEmpty()) out.put(JSONObject().put("category",category).put("title",title?:url).put("url",url).put("source",path).put("status","pending"))
+     val map=v.optJSONObject("string_map_data")
+     val title=value(v,arrayOf("name","title","label","value")) ?: map?.let { value(it,arrayOf("Name","Title","Page","Group","Saved on")) }
+     val url=value(v,arrayOf("href","url","link")) ?: map?.let { value(it,arrayOf("URL","Link","Uri")) }
+     if(title!=null || !url.isNullOrBlank()) {
+      val link=url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
+      out.put(JSONObject().put("category",category).put("title",title?:link).put("url",link).put("source",path).put("status","pending"))
+     }
      val it=v.keys(); while(it.hasNext()) walk(v.opt(it.next()))
     }
     is JSONArray -> for(i in 0 until v.length()) walk(v.opt(i))
@@ -73,10 +92,17 @@ class MainActivity : Activity() {
  private fun openNext() {
   val q=JSONArray(prefs.getString("queue","[]")); val i=prefs.getInt("cursor",0)
   if(i>=q.length()) { Toast.makeText(this,"Queue finished",Toast.LENGTH_SHORT).show(); return }
-  val item=q.getJSONObject(i); val url=item.optString("url")
-  if(url.startsWith("http")) startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
-  else Toast.makeText(this,"No direct link. Search for: "+item.optString("title"),Toast.LENGTH_LONG).show()
-  prefs.edit().putInt("cursor",i+1).apply(); refresh()
+  val item=q.getJSONObject(i); val url=item.optString("url"); val title=item.optString("title").trim()
+  try {
+   val target=if(url.startsWith("https://") || url.startsWith("http://")) Uri.parse(url)
+   else Uri.parse("https://www.facebook.com/search/top/").buildUpon().appendQueryParameter("q",title).build()
+   startActivity(Intent(Intent.ACTION_VIEW,target))
+   prefs.edit().putInt("cursor",i+1).apply()
+  } catch(e:Exception) { Toast.makeText(this,"Could not open item: "+e.message,Toast.LENGTH_LONG).show() }
+  refresh()
  }
- private fun refresh() { val q=JSONArray(prefs.getString("queue","[]")); status.text="Queue: "+q.length()+" items · Next: "+prefs.getInt("cursor",0) }
+ private fun refresh() {
+  val q=JSONArray(prefs.getString("queue","[]"))
+  status.text="Queue: "+q.length()+" items · Next: "+prefs.getInt("cursor",0)
+ }
 }
